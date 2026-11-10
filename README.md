@@ -1,67 +1,45 @@
-# 🎓 Campus Knowledge Assistant (CampusRAG)
-### Production-Grade Enterprise Retrieval-Augmented Generation (RAG) System
+# Campus Knowledge Assistant
 
-[![Python 3.11+](https://img.shields.io/badge/python-3.11%20%7C%203.12-blue.svg)](https://www.python.org/)
-[![FastAPI](https://img.shields.io/badge/FastAPI-0.110+-009688.svg?logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com)
-[![Streamlit](https://img.shields.io/badge/Streamlit-1.32+-FF4B4B.svg?logo=streamlit&logoColor=white)](https://streamlit.io)
-[![ChromaDB](https://img.shields.io/badge/ChromaDB-Persistent-orange.svg)](https://www.trychroma.com/)
-[![HuggingFace](https://img.shields.io/badge/HuggingFace-all--MiniLM--L6--v2-yellow.svg)](https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2)
-[![Docker](https://img.shields.io/badge/Docker-Compose%20Ready-2496ED.svg?logo=docker&logoColor=white)](https://www.docker.com/)
-[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
+**A local RAG assistant for university regulations: it answers with page citations and refuses questions its documents can't answer.**
 
-An enterprise-grade **Retrieval-Augmented Generation (RAG)** system engineered to index complex institutional campus documentation (examination regulations, degree curricula, university library policies, and administrative guidelines). Delivers strictly grounded responses with verifiable source citations, cosine similarity thresholding, and automated hallucination containment.
+[![Python](https://img.shields.io/badge/Python-3.11%20%7C%203.12-3776AB?style=flat-square&logo=python&logoColor=white)](https://www.python.org/)
+[![FastAPI](https://img.shields.io/badge/FastAPI-009688?style=flat-square&logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com)
+[![PyTorch](https://img.shields.io/badge/PyTorch-EE4C2C?style=flat-square&logo=pytorch&logoColor=white)](https://pytorch.org)
+[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg?style=flat-square)](LICENSE)
 
----
-## 🏛️ Enterprise Architecture & Design Principles
+| | |
+|---|---|
+| **Problem** | Students search long PDFs (exam regulations, curricula, library rules) for simple answers. A chatbot that guesses is worse than none. |
+| **What I built** | Document ingestion → ChromaDB retrieval → local LLM answer with document and page citations, plus a fine-tuned PyTorch **scope gate** that refuses off-topic questions before retrieval |
+| **Stack** | Python · FastAPI · ChromaDB · sentence-transformers (MiniLM) · PyTorch · Ollama · Streamlit · Docker · MLflow |
+| **Key results** | Scope gate compared with 4 baselines on 5,500 held-out CLINC150 queries and 140 campus questions. A nearest-neighbour baseline won on CLINC (F1 0.623 vs 0.549); the gate was far better on German campus questions (76% vs 5% correctly accepted). |
+| **Quality** | 37 automated tests · Docker Compose · runs fully local, no cloud API needed |
 
-```
-+-----------------------------------------------------------------------------------+
-|                            CAMPUS KNOWLEDGE ASSISTANT                             |
-+-----------------------------------------------------------------------------------+
-|  [Frontend]  Streamlit Glassmorphism UI (Port 8501)                               |
-|              - Interactive Chat Stream      - Live Confidence Meter (0-100%)      |
-|              - Collapsible Source Citations - Multi-file Uploader & Sample Loader |
-+------------------------------------------+----------------------------------------+
-                                           | HTTP REST
-+------------------------------------------v----------------------------------------+
-|  [Backend]   FastAPI REST API (Port 8000)                                         |
-|              - POST /api/v1/query           - POST /api/v1/upload                 |
-|              - GET  /api/v1/documents       - GET  /api/v1/health                 |
-+------------------------------------------+----------------------------------------+
-                                           |
-    +--------------------------------------+------------------------------------+
-    | Stage 1: Pre-Retrieval Learned Gate  | Ingestion Pipeline                 |
-    | - Fine-tuned MiniLM Transformer      | - pypdf / Regex Document Parser    |
-    | - Sub-15ms CPU Binary Scope Filter   | - Recursive Splitter (750 / 150)   |
-    | - Early Out-of-Domain Refusal        | - Metadata Enrichment (Pages, Docs)|
-    +--------------------------------------+------------------------------------+
-                                           | (if In-Scope)
-    +--------------------------------------+------------------------------------+
-    | Stage 2: Dense Retrieval & Cosine    | Stage 3: LLM Inference & Citations |
-    | - ChromaDB (Persistent Disk HNSW)    | - Ollama (Llama 3 / Mistral)       |
-    | - Similarity Cutoff Filter (0.35)    | - OpenAI API (Optional)            |
-    | - Context Assembly with Citations    | - Anti-Hallucination Guardrails    |
-    +--------------------------------------+------------------------------------+
-```
-
-### Core Design Principles
-
-1. **Multi-Stage Defense-in-Depth Safety Architecture:**
-   * **Stage 1 (Pre-Retrieval Learned Scope Gate):** Incoming student queries first pass through a fine-tuned PyTorch classifier (`all-MiniLM-L6-v2` + classification head, $\tau = 0.3219$). Out-of-domain queries (e.g. general coding, philosophy proofs, crypto, recipe generation) are intercepted in sub-15ms on CPU with deterministic refusal, avoiding wasteful vector retrieval and LLM context calls.
-   * **Stage 2 (Cosine Similarity Gate):** In-scope queries proceed to dense retrieval over persistent ChromaDB HNSW index. Candidate chunks scoring below cosine similarity $\theta = 0.35$ are discarded before context assembly.
-   * **Stage 3 (Deterministic Refusal & Grounding Gate):** If no context satisfies the threshold, the system triggers an immediate refusal:
-     > `"Information not found in provided campus documents."`
-     Every factual statement requires citation tracking with document name, page number, and similarity metrics.
-2. **Data Sovereignty & GDPR / DSGVO Compliance by Design:**
-   * **Zero Cloud Egress:** All embeddings and vector operations run strictly on-premise. Local vector search is powered by `sentence-transformers/all-MiniLM-L6-v2` and an embedded, persistent ChromaDB instance.
-   * **Air-Gapped LLM Execution:** Integrates directly with local **Ollama** instances (`llama3:8b`, `mistral:7b`), eliminating outbound network transmission of institutional queries and user data.
-3. **Decoupled Service Architecture:**
-   * **Layered Design:** Distinct separation of concerns between document ingestion (`document_parser.py`, `chunker.py`), learned scope gate (`gate/`), vector storage (`vector_store.py`), guardrails (`guardrails.py`), and inference orchestration (`rag_engine.py`).
-   * **Pydantic V2 Schemas:** Strict type safety, input validation, and automatic OpenAPI schema generation.
+**Jump to:** [Architecture](#architecture) · [Scope gate evaluation](#learned-scope-gate-evaluation) · [Quickstart](#quickstart--deployment) · [API](#rest-api-reference)
 
 ---
 
-## 🔬 Technical Specifications & Benchmarks
+## Architecture
+
+```
+Streamlit chat UI ──HTTP──▶ FastAPI backend
+                               │
+   1. Scope gate (fine-tuned MiniLM + linear head) ── off-topic? ──▶ refuse, no LLM call
+                               │ in scope
+   2. Dense retrieval (ChromaDB, cosine ≥ 0.35)   ── nothing relevant? ──▶ refuse
+                               │
+   3. Local LLM (Ollama: Llama 3 / Mistral) answers from retrieved chunks, with citations
+```
+
+**Design choices**
+
+- **Refuse instead of guessing.** Two gates (scope classifier, similarity cutoff) stop the LLM from answering without evidence; the refusal text is fixed: *"Information not found in provided campus documents."*
+- **Runs locally.** Embeddings, vector store and LLM all run on the machine, so no student questions leave it. OpenAI is optional.
+- **Separate modules** for parsing (`document_parser.py`, `chunker.py`), the gate (`gate/`), retrieval (`vector_store.py`), guardrails (`guardrails.py`) and orchestration (`rag_engine.py`), with Pydantic v2 schemas.
+
+---
+
+## Technical details
 
 ```mermaid
 flowchart TD
@@ -97,23 +75,15 @@ flowchart TD
 |---|---|---|
 | **Chunking Strategy** | Recursive Character Split (`750` chars / `150` overlap) | Matches natural regulatory sections (§ articles) without exceeding embedding token ceilings. |
 | **Embedding Model** | `sentence-transformers/all-MiniLM-L6-v2` | 384 dimensions, L2-normalized; sub-15ms CPU inference, minimal memory footprint (90 MB). |
-| **Vector Index** | ChromaDB HNSW (`hnsw:space: "cosine"`) | Logarithmic search complexity $\mathcal{O}(\log N)$, serverless ACID persistence on disk via SQLite. |
+| **Vector Index** | ChromaDB HNSW (`hnsw:space: "cosine"`) | Approximate nearest-neighbour search, persisted on disk. |
 | **Similarity Metric** | Cosine Similarity ($s = 1 - d_{\text{cosine}} \in [0, 1]$) | Scale-invariant semantic angle matching across variable text lengths. |
-| **Similarity Cutoff** | $\theta = 0.35$ | $3\sigma$ separation above random noise threshold, preventing irrelevant chunks from entering context. |
+| **Similarity Cutoff** | $\theta = 0.35$ | Drops weakly related chunks before they reach the LLM context. |
 | **Confidence Metric** | $\text{Conf} = \min\left(1.0, 0.70 \cdot s_{\max} + 0.30 \cdot \bar{s}_{\text{top3}}\right)$ | Dual-factor confidence combining peak chunk relevance and surrounding context consensus. |
 
-### Performance Benchmarks (Standard 8-Core CPU Baseline)
-
-* **Query Vectorization:** ~11.4 ms (MiniLM CPU)
-* **ChromaDB ANN Retrieval (Top-4):** ~4.8 ms (HNSW graph)
-* **Out-of-Domain Guardrail Rejection:** ~16.0 ms (Bypasses LLM, zero token cost)
-* **Grounded Synthesis (Local Fallback):** ~38.5 ms
-* **Batch Ingestion Throughput:** ~140 chunks / second (~8,400 chunks / minute)
-* **Total System Memory Footprint:** < 300 MB RAM (Backend + ChromaDB + Embedding model)
 
 ---
 
-## 🛡️ Learned Scope Gate Evaluation
+## Learned Scope Gate Evaluation
 
 ### What Was Built
 - **Task Definition:** Binary classification gate to detect Out-of-Scope (OOS) queries before retrieval:
@@ -268,7 +238,7 @@ To benchmark out-of-scope refusal on realistic student interactions without data
 
 ---
 
-## 📁 Repository Structure
+## Repository Structure
 
 ```
 campus-knowledge-assistant/
@@ -292,7 +262,7 @@ campus-knowledge-assistant/
 │   │   └── main.py                   # FastAPI app entrypoint & auto-indexing lifespan
 │   └── requirements.txt
 ├── frontend/
-│   ├── app.py                        # Streamlit glassmorphism UI with citations
+│   ├── app.py                        # Streamlit UI with citations
 │   └── requirements.txt
 ├── gate/
 │   ├── data.py                       # CLINC150 binary dataset loader & split leakage checks
@@ -326,7 +296,7 @@ campus-knowledge-assistant/
 
 ---
 
-## 🚀 Quickstart & Deployment
+## Quickstart & Deployment
 
 ### Prerequisites
 * Python 3.11 or 3.12
@@ -395,7 +365,7 @@ On Windows, double-click `run_demo.bat` to automatically set up the virtual envi
 
 ---
 
-## 🧪 Test Suite & Quality Assurance
+## Test Suite & Quality Assurance
 
 Run the automated test suite covering chunking, embeddings, vector retrieval, guardrails, and API endpoints:
 ```bash
@@ -447,7 +417,7 @@ tests/test_retrieval.py::test_vector_store_delete_document PASSED        [100%]
 
 ---
 
-## 🎯 Sample In-Domain Queries & Evaluation Scenarios
+## Sample In-Domain Queries & Evaluation Scenarios
 
 ### Scenario 1: Factual Regulation Query (Medical Attest Submission)
 * **Query:** `"Bis wann muss ein ärztliches Attest nach einer verpassten Prüfung eingereicht werden?"`
@@ -476,7 +446,7 @@ tests/test_retrieval.py::test_vector_store_delete_document PASSED        [100%]
 
 ---
 
-## 📡 REST API Reference
+## REST API Reference
 
 ### 1. `POST /api/v1/query`
 Executes dense vector search and grounded LLM generation.
@@ -525,5 +495,5 @@ curl -X GET "http://localhost:8000/api/v1/health"
 
 ---
 
-## 📄 License
+## License
 This project is open-source under the [MIT License](LICENSE).
