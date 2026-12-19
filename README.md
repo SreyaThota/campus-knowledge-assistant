@@ -2,6 +2,7 @@
 
 **A local RAG assistant for university regulations: it answers with page citations and refuses questions its documents can't answer.**
 
+[![CI](https://github.com/SreyaThota/campus-knowledge-assistant/actions/workflows/ci.yml/badge.svg)](https://github.com/SreyaThota/campus-knowledge-assistant/actions/workflows/ci.yml)
 [![Python](https://img.shields.io/badge/Python-3.11%20%7C%203.12-3776AB?style=flat-square&logo=python&logoColor=white)](https://www.python.org/)
 [![FastAPI](https://img.shields.io/badge/FastAPI-009688?style=flat-square&logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com)
 [![PyTorch](https://img.shields.io/badge/PyTorch-EE4C2C?style=flat-square&logo=pytorch&logoColor=white)](https://pytorch.org)
