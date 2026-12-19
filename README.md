@@ -106,6 +106,10 @@ flowchart TD
 - **What the Check Found:** In the raw CLINC150 dataset (`clinc_oos`, `plus`), exactly 5 query strings in the raw training split ($N = 15{,}250$) were identical duplicates of validation or test split queries. Deduplication removed these 5 leaked examples, yielding an official training split of $N = 15{,}245$. The disjointness check confirmed that $\text{train} \cap \text{val} = \emptyset$, $\text{train} \cap \text{test} = \emptyset$, and $\text{val} \cap \text{test} = \emptyset$.
 - **Known Limitation:** The split verification check only compares exact lowercase string matches. It does not check for fuzzy string similarity, token edit distance, or semantic near-duplicates (e.g., slight paraphrases, synonym substitutions, or punctuation variations).
 
+![Out-of-scope F1 of five scope-gate methods on the CLINC150 test split: the nearest-neighbour baseline (0.623) beats the learned gate (0.549)](docs/img/scope-gate-f1.png)
+
+*Chart of the table below (CLINC150 test, n = 5,500; bars show 95% bootstrap CIs, or std over 3 seeds for the learned gate). Source: [results/final_evaluation_summary.md](results/final_evaluation_summary.md).*
+
 ### Results Table
 
 #### Validation Split Benchmark (VALIDATION ONLY - Tuning Set)
