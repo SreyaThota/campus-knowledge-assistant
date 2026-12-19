@@ -1,7 +1,16 @@
 import pytest
+from pathlib import Path
+from app.core.config import settings
 from app.services.guardrails import GuardrailEngine, EXACT_REFUSAL_PHRASE
 from app.models.schemas import DocumentChunk, QueryRequest
 from app.services.rag_engine import rag_engine
+
+# The trained scope-gate checkpoint (*.pt) is gitignored, so CI and fresh clones do not have it.
+# Tests that exercise the learned gate are skipped there and run locally after training.
+requires_gate_checkpoint = pytest.mark.skipif(
+    not Path(settings.SCOPE_GATE_CHECKPOINT).exists(),
+    reason="trained scope-gate checkpoint not present (run gate/train.py)",
+)
 
 def test_guardrail_refusal_when_no_chunks():
     """Verify that an empty context returns the exact refusal phrase."""
@@ -67,6 +76,7 @@ def test_end_to_end_out_of_domain_query_refusal():
     assert response.guardrail_status == "REFUSAL_NOT_IN_CONTEXT"
     assert response.confidence_score == 0.0
 
+@requires_gate_checkpoint
 def test_scope_gate_direct_classification():
     """Verify that GuardrailEngine.check_query_scope accurately flags out-of-scope queries."""
     oos_result = GuardrailEngine.check_query_scope("Explain the mathematical proof of Fermat's Last Theorem.")
@@ -84,6 +94,7 @@ def test_scope_gate_direct_classification():
     assert in_result["is_in_scope"] is True
     assert in_result["status"] == "IN_SCOPE"
 
+@requires_gate_checkpoint
 def test_scope_gate_early_refusal_bypasses_vector_retrieval():
     """Verify that an out-of-scope query is intercepted before vector retrieval."""
     request = QueryRequest(query="Write a python script to scrape stock prices from the web.")
